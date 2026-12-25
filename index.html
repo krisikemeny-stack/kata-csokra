@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8">
+<title>Kata csokra</title>
+<meta name="claude:search" content="Interaktív virtuális virágcsokor: rózsák, bazsarózsák, kökörcsinek és egy tulipán bordó csomagolópapírban, rózsaszín háttér előtt. Koppintásra minden bimbó kinyílik, megszólal egy hang, és megjelenik egy kedves mondat. Ha mind kinyílt, sziromeső hullik. Digital bouquet, flower greeting card.">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Kata, ez a tiéd">
+<meta property="og:description" content="Koppints a bimbókra.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://krisikemeny-stack.github.io/kata-csokra/">
+<meta property="og:image" content="https://krisikemeny-stack.github.io/kata-csokra/elonezet.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Yeseva+One&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f8b4c0;--ink:#4d0d24}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:700 18px/1.3 Caveat,"Segoe Script",cursive;overflow:hidden;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+main{position:relative;height:100%;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+header{position:absolute;inset:0 0 auto;padding:max(26px,4vh) 20px 0;text-align:center;pointer-events:none;z-index:2}
+h1{margin:0;font:400 clamp(44px,8vh,68px)/1.05 "Yeseva One",Georgia,serif}
+#line{text-wrap:balance;margin:6px auto 0;max-width:15em;font-size:clamp(27px,4vh,36px);line-height:1.05;min-height:2.1em;transition:opacity .22s,transform .22s}
+#line.off{opacity:0;transform:translateY(8px)}
+#hit button{position:absolute;border:0;padding:0;background:none;border-radius:50%;cursor:pointer;transform:translate(-50%,-50%)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+footer{position:absolute;inset:auto 14px max(12px,env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;z-index:2}
+footer button{min-height:44px;padding:0 12px;border:0;border-radius:22px;background:none;color:var(--ink);font:inherit;font-size:22px;cursor:pointer}
+</style>
+<main>
+<canvas id="cv" aria-hidden="true"></canvas>
+<header><h1>Kata,</h1><p id="line" aria-live="polite">koppints a bimbókra, mind neked nyílik.</p></header>
+<div id="hit"></div>
+<footer><button id="again">Újra bimbók</button><button id="snd" aria-pressed="true">Hang: be</button></footer>
+</main>
+<script>
+{
+// A mondatok: egy virág, egy mondat
+const LINES=['ez azért, mert gyönyörű vagy.','ez egy ölelés. Bármikor beváltható.','ez a nevetésedért.','ez azért, mert veled minden jobb.','ez egy puszi. Vagy tíz.','ez a nehéz hétfőkre.','ez azért, mert te te vagy.','ez csak úgy. Mert szeretlek.','ez pedig sosem hervad el.'];
+const END='boldog karácsonyt, babygirl.';
+const RED=['#8f0f22','#d9232f','#ff6a5c'],WINE=['#3d0618','#7d1236','#b83a5c'],APR=['#d9632a','#ff9d5c','#ffd0a0'],BLUSH=['#d9587c','#ff9fb4','#ffe0e4'],CREAM=['#e5a878','#ffe3bf','#fffaf0'],WHITE=['#e2b7c4','#fff1ef','#ffffff'],CORAL=['#c93a3a','#ff7d6b','#ffc0a8'];
+// x, y a kötés pontjához képest, sugár, fajta, szín; hátulról előre
+const F=[[6,-440,54,'tulip',CORAL],[-138,-352,56,'rose',WINE],[142,-358,56,'rose',APR],[-72,-396,56,'anem',WHITE],[82,-404,56,'anem',WHITE],[-98,-268,70,'peony',BLUSH],[104,-272,70,'peony',CREAM],[2,-318,80,'rose',RED],[6,-212,56,'peony',WINE]].map((a,i)=>({x:a[0],y:a[1],r:a[2],k:a[3],c:a[4],b:.2,to:.2,rot:(i*2.4)%6.28,an:0,v:0,sp:null,sb:-1}));
+const cv=document.getElementById('cv'),g=cv.getContext('2d'),line=document.getElementById('line'),hit=document.getElementById('hit');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,T=Math.PI*2;
+let W=0,H=0,S=1,D=1,OX=0,OY=0,back,front,petals=[],rain=0,wind=0,said=0,sound=true,ac;
+const cl=x=>Math.max(0,Math.min(1,x)),mix=(a,b,k)=>a+(b-a)*k,ez=x=>{x=cl(x);return x*x*(3-2*x)};
+function mk(w,h){const c=document.createElement('canvas');c.width=Math.ceil(w);c.height=Math.ceil(h);return c}
+function petal(c,l,w,n){c.beginPath();c.moveTo(0,0);c.bezierCurveTo(-w*.55,-l*.15,-w*.75,-l*.92,-w*.24,-l*.99);
+  c.quadraticCurveTo(0,-l*(1.04-n),w*.24,-l*.99);c.bezierCurveTo(w*.75,-l*.92,w*.55,-l*.15,0,0);c.closePath()}
+function pfill(c,l,col,dk){const q=c.createRadialGradient(0,0,l*.1,0,0,l*1.02);q.addColorStop(0,col[0]);q.addColorStop(.62-dk*.1,dk>.5?col[0]:col[1]);q.addColorStop(.86,col[1]);q.addColorStop(1,col[2]);c.fillStyle=q;c.fill()}
+function flower(c,f,px){
+  const b=f.b,r=f.r,sh=(a,bl,y)=>{c.shadowColor=`rgba(50,0,20,${a})`;c.shadowBlur=bl*px;c.shadowOffsetY=y*px};
+  if(f.k==='tulip'){
+    const o=ez(b);c.translate(0,r*.75);sh(.3,7,3);
+    for(const [a,w,l] of [[-.34,.85,1.62],[.34,.85,1.62],[0,.95,1.72],[-.2,.95,1.5],[.2,.95,1.5]]){c.save();c.rotate(a*mix(.25,1.25,o));petal(c,r*l*mix(.8,1,o),r*w*mix(.62,1.05,o),.02);pfill(c,r*l,f.c,0);c.restore()}
+    return}
+  c.rotate(f.rot);
+  const sc=1-ez(b*1.5);
+  if(sc>.02){sh(.2,4,2);for(let i=0;i<5;i++){c.save();c.rotate(i*T/5);petal(c,r*.68*mix(.75,1,sc),r*.3,-.12);c.fillStyle=i%2?'#3f7a4a':'#2f6640';c.fill();c.restore()}}
+  const L={rose:[[1,5,1.12],[.86,5,1.12],[.7,5,1.1],[.54,4,1.15],[.39,3,1.25],[.26,3,1.3]],peony:[[1,10,.62],[.9,10,.6],[.78,9,.62],[.64,8,.62],[.5,7,.66],[.36,6,.7],[.23,5,.8]],anem:[[1,6,.92],[.86,6,.9]]}[f.k];
+  sh(.34,6,2);
+  L.forEach(([R,n,w],j)=>{
+    const o=ez(b*1.7-j*.1),q=r*R*mix(.5,1,o);
+    for(let i=0;i<n;i++){c.save();c.rotate(i*T/n+j*1.13+(1-o)*.9);
+      petal(c,q*(1+.05*Math.sin(i*7+j*3)),q*w*mix(1.25,1,o),f.k==='peony'?.13:f.k==='rose'?-.03:.05);pfill(c,q,f.c,j/L.length);
+      c.restore()}});
+  c.shadowColor='transparent';
+  if(f.k==='rose'){c.strokeStyle=f.c[2];c.globalAlpha=.55;c.lineWidth=r*.022;c.lineCap='round';c.beginPath();for(let a=0;a<9;a+=.2){const q=r*(.02+.019*a);c.lineTo(q*Math.cos(a),q*Math.sin(a))}c.stroke();c.globalAlpha=1}
+  if(f.k==='peony'){const o=ez(b*1.6-.6);c.fillStyle='#ffd166';for(let i=0;i<16;i++){const q=r*.11*Math.sqrt(i/16)*o;c.beginPath();c.arc(q*Math.cos(i*2.4),q*Math.sin(i*2.4),r*.022*o,0,T);c.fill()}}
+  if(f.k==='anem'){const o=ez(b*1.6-.3);if(o>0){c.fillStyle='#2a1030';c.strokeStyle='#2a1030';c.lineWidth=1;
+    for(let i=0;i<30;i++){const a=i*T/30,q=r*(i%2?.36:.29)*o;c.beginPath();c.moveTo(0,0);c.lineTo(q*Math.cos(a),q*Math.sin(a));c.stroke();c.beginPath();c.arc(q*Math.cos(a),q*Math.sin(a),r*.026,0,T);c.fill()}
+    c.beginPath();c.arc(0,0,r*.17*o,0,T);c.fill();c.fillStyle='#6b3a74';c.beginPath();c.arc(-r*.05,-r*.06,r*.055*o,0,T);c.fill()}}
+}
+function sprite(f){const px=S*D,z=f.r*2.7*px;if(!f.sp||f.sp.width!==Math.ceil(z)){f.sp=mk(z,z);f.sb=-1}
+  if(f.sb!==f.b){const c=f.sp.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,z+1,z+1);c.setTransform(px,0,0,px,z/2,z/2);c.save();flower(c,f,px);c.restore();f.sb=f.b}return f.sp}
+function leaf(c,x,y,a,l,w,col){c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(-w,-l*.5,0,-l);c.quadraticCurveTo(w,-l*.5,0,0);c.fillStyle=col;c.fill();c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(w,-l*.5,0,-l);c.closePath();c.fillStyle='rgba(255,255,255,.13)';c.fill();c.restore()}
+function layers(){
+  const px=S*D,w=640*px,h=720*px,go=()=>{const k=mk(w,h),c=k.getContext('2d');c.setTransform(px,0,0,px,320*px,580*px);return[k,c]};
+  let c;[back,c]=go();
+  // hátsó papír
+  c.fillStyle='#a3234a';c.beginPath();c.moveTo(-14,0);c.lineTo(-196,-262);c.quadraticCurveTo(-120,-318,-66,-300);c.lineTo(10,-352);c.lineTo(82,-298);c.quadraticCurveTo(140,-322,200,-256);c.lineTo(14,0);c.fill();
+  // eukaliptusz és levelek
+  for(const [a,l] of [[-.62,440],[-.4,500],[-.16,530],[.12,535],[.36,505],[.6,445]]){
+    c.save();c.rotate(a*.92);c.strokeStyle='#4f7d62';c.lineWidth=3;c.beginPath();c.moveTo(0,-120);c.quadraticCurveTo(8,-l*.6,0,-l);c.stroke();
+    for(let q=250;q<l;q+=27){const s=mix(17,7,(q-250)/(l-250));for(const d of [-1,1]){c.beginPath();c.ellipse(d*s*1.05,-q-(d>0?10:0),s,s*.78,d*-.5,0,T);c.fillStyle=d>0?'#7fae8d':'#5f9474';c.fill()}}
+    c.restore()}
+  for(const [x,y,a,l] of [[-150,-280,-1.15,96],[150,-285,1.15,96],[-168,-330,-.8,90],[176,-335,.8,90],[-30,-440,-.35,90],[52,-450,.4,86],[-110,-410,-.6,80],[122,-420,.6,80]])leaf(c,x,y,a,l,25,'#2f6b45');
+  // fátyolvirág
+  for(let i=0;i<64;i++){const a=-1.02+2.04*((i*.618)%1),q=330+165*((i*.377)%1)*(1-Math.abs(a)*.3),x=q*Math.sin(a),y=-q*Math.cos(a);c.fillStyle='#fff';for(let j=0;j<5;j++){c.beginPath();c.arc(x+3.4*Math.cos(j*T/5),y+3.4*Math.sin(j*T/5),2.7,0,T);c.fill()}c.fillStyle='#ffd166';c.beginPath();c.arc(x,y,1.7,0,T);c.fill()}
+  [front,c]=go();
+  // szárak
+  c.lineCap='round';for(let i=0;i<9;i++){const d=(i-4)*7;c.strokeStyle=i%2?'#3f7a4a':'#5b9a63';c.lineWidth=7;c.beginPath();c.moveTo(-d*.5,-10);c.lineTo(d*1.5,96+(i*37%22));c.stroke()}
+  // elülső papír
+  const sh=(o)=>{c.shadowColor=`rgba(60,0,25,${o})`;c.shadowBlur=14*px;c.shadowOffsetX=3*px};
+  const tri=(p,a,b)=>{const q=c.createLinearGradient(...p[0],...p[1]);q.addColorStop(0,a);q.addColorStop(1,b);c.fillStyle=q};
+  sh(.3);tri([[-190,-200],[40,0]],'#e0476c','#a81f49');c.beginPath();c.moveTo(-196,-262);c.quadraticCurveTo(-120,-190,-20,-172);c.lineTo(46,-120);c.lineTo(20,8);c.lineTo(-22,8);c.closePath();c.fill();
+  tri([[190,-220],[-40,0]],'#f0587a','#b52450');c.beginPath();c.moveTo(200,-256);c.quadraticCurveTo(110,-176,30,-158);c.lineTo(-62,-104);c.lineTo(-20,8);c.lineTo(22,8);c.closePath();c.fill();
+  c.shadowColor='transparent';
+  c.fillStyle='#ff8ba2';c.beginPath();c.moveTo(200,-256);c.quadraticCurveTo(110,-176,30,-158);c.lineTo(-62,-104);c.quadraticCurveTo(60,-128,120,-160);c.quadraticCurveTo(170,-196,200,-256);c.fill();
+  c.strokeStyle='rgba(80,0,35,.2)';c.lineWidth=2;for(const [x,y] of [[130,-150],[72,-128],[14,-110],[-120,-172]]){c.beginPath();c.moveTo(x*.08,0);c.lineTo(x,y);c.stroke()}
+  // masni
+  sh(.28);c.fillStyle='#fff0e2';
+  for(const d of [-1,1]){c.beginPath();c.moveTo(d*4,6);c.quadraticCurveTo(d*22,50,d*52,104);c.lineTo(d*34,100);c.lineTo(d*24,114);c.quadraticCurveTo(d*8,60,-d*4,8);c.fill()}
+  for(const d of [-1,1]){c.fillStyle='#fff0e2';c.beginPath();c.moveTo(0,2);c.bezierCurveTo(d*30,-50,d*96,-46,d*88,2);c.bezierCurveTo(d*92,44,d*34,36,0,2);c.fill();c.save();c.shadowColor='transparent';c.fillStyle='#e9b9a8';c.beginPath();c.moveTo(d*10,2);c.bezierCurveTo(d*34,-22,d*72,-22,d*68,2);c.bezierCurveTo(d*70,22,d*34,18,d*10,2);c.fill();c.restore()}
+  c.fillStyle='#fff8ee';c.beginPath();c.roundRect(-15,-15,30,34,9);c.fill();
+}
+function size(){W=innerWidth;H=innerHeight;D=Math.min(devicePixelRatio||1,2.5);cv.width=W*D;cv.height=H*D;
+  const top=document.querySelector('header').offsetHeight;S=Math.min(W/404,(H-top-52)/636);OX=W/2;OY=H-46-122*S-Math.max(0,(H-top-52-636*S)*.42);
+  layers();hit.childNodes.forEach((b,i)=>{const f=F[i],z=Math.max(44,f.r*1.75*S);b.style.cssText=`left:${OX+f.x*S}px;top:${OY+f.y*S}px;width:${z}px;height:${z}px`})}
+function drop(x,y,c,n,up){for(let i=0;i<n&&petals.length<90;i++)petals.push({x,y,vx:(Math.random()-.5)*(up?190:40),vy:up?-60-Math.random()*150:30,a:Math.random()*T,s:9+Math.random()*9,c:c[1+(i%2)],p:Math.random()*T})}
+function note(i){if(!sound)return;try{ac=ac||new (window.AudioContext||webkitAudioContext)();ac.resume();const n=[0,4,7,11,12,16,19,23,24][Math.min(i,8)],t=ac.currentTime;
+  for(const [m,v,d] of [[1,.16,1.8],[3.01,.04,.5]]){const o=ac.createOscillator(),e=ac.createGain();o.frequency.value=392*2**(n/12)*m;e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(v,t+.006);e.gain.exponentialRampToValueAtTime(.0004,t+d);o.connect(e).connect(ac.destination);o.start(t);o.stop(t+d)}}catch(e){}}
+let sayT;function say(s){clearTimeout(sayT);line.className='off';sayT=setTimeout(()=>{line.textContent=s;line.className=''},220)}
+let endT;
+function tap(i){const f=F[i];f.v+=(Math.random()<.5?-1:1)*.55;drop(OX+f.x*S,OY+f.y*S,f.c,calm?0:7,true);
+  if(f.to<1){f.to=1;f.n=said++;say(LINES[f.n]);note(f.n);
+    if(said===F.length){endT=setTimeout(()=>{say(END);rain=calm?0:9;[0,2,4,6,8].forEach((n,j)=>setTimeout(()=>note(n),j*110))},3200)}}
+  else{note(f.n);if(said<F.length)say(LINES[f.n])}}
+F.forEach((f,i)=>{const b=document.createElement('button');b.setAttribute('aria-label',`${i+1}. virág`);b.onclick=()=>tap(i);hit.append(b)});
+document.getElementById('again').onclick=()=>{clearTimeout(endT);said=0;rain=0;F.forEach(f=>f.to=.2);say('koppints a bimbókra, mind neked nyílik.')};
+document.getElementById('snd').onclick=e=>{sound=!sound;e.target.textContent='Hang: '+(sound?'be':'ki');e.target.setAttribute('aria-pressed',sound)};
+let lx=null;addEventListener('pointermove',e=>{if(lx!==null&&!calm)wind+=Math.max(-40,Math.min(40,e.clientX-lx))*.0035;lx=e.clientX});addEventListener('pointerup',()=>lx=null);
+let last=0,acc=0;
+function draw(now){const dt=Math.min(.04,(now-last)/1000||0),t=now/1000;last=now;wind*=Math.exp(-dt*4);
+  g.setTransform(D,0,0,D,0,0);g.fillStyle='#f8b4c0';g.fillRect(0,0,W,H);
+  g.fillStyle='#fccbc9';g.beginPath();g.arc(OX,OY-320*S,Math.max(262*S,Math.min(W*.62,330*S)),0,T);g.fill();
+  g.fillStyle='#ee93a8';g.fillRect(0,OY+62*S,W,H);g.fillStyle='rgba(110,15,50,.22)';g.beginPath();g.ellipse(OX+16*S,OY+112*S,120*S,15*S,0,0,T);g.fill();
+  const all=calm?0:.008*Math.sin(t*1.1)+wind*.05;
+  const lay=(k,a)=>{g.save();g.translate(OX,OY);g.rotate(a);g.drawImage(k,-320*S,-580*S,k.width/D,k.height/D);g.restore()};
+  lay(back,all*1.3);
+  F.forEach((f,i)=>{f.b=calm?f.to:Math.abs(f.to-f.b)<.004?f.to:f.b+(f.to-f.b)*(1-Math.exp(-dt*2.6));
+    f.v+=(-f.an*46-f.v*4.2+wind*9)*dt;f.an+=f.v*dt;
+    const a=all+f.an*.16+(calm?0:.007*Math.sin(t*1.5+i*1.9)),k=sprite(f),z=k.width/D;
+    g.save();g.translate(OX,OY);g.rotate(a);g.translate(f.x*S,f.y*S);g.rotate(f.an*.5);
+    if(f.to<1&&!calm){const q=1+.035*Math.sin(t*2.6+i);g.scale(q,q)}
+    g.drawImage(k,-z/2,-z/2,z,z);g.restore()});
+  lay(front,all*.6);
+  if(rain){acc+=dt*rain;while(acc>1){acc--;const f=F[Math.random()*9|0];drop(Math.random()*W,-20,f.c,1,false)}}
+  petals=petals.filter(p=>p.y<H+30);
+  for(const p of petals){p.vy+=(95-p.vy)*dt*1.4;p.vx*=1-dt*1.2;p.x+=(p.vx+26*Math.sin(t*1.7+p.p)+wind*160)*dt;p.y+=p.vy*dt;p.a+=dt*1.3;
+    g.save();g.translate(p.x,p.y);g.rotate(p.a);g.scale(1,.55+.4*Math.sin(t*2+p.p));petal(g,p.s*1.3,p.s*1.2,.1);g.fillStyle=p.c;g.fill();g.restore()}
+  requestAnimationFrame(draw)}
+size();addEventListener('resize',size);document.fonts?.ready.then(size);requestAnimationFrame(draw);
+}
+</script></body></html>
